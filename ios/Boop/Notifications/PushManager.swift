@@ -66,15 +66,25 @@ final class PushManager: NSObject, UNUserNotificationCenterDelegate {
         let info = response.notification.request.content.userInfo
         // An action button: open its URL and stay out of the way.
         if let url = NotificationActions.url(for: response.actionIdentifier, userInfo: info) {
-            await MainActor.run { UIApplication.shared.open(url) }
+            // Deferred a runloop turn. Opening a URL backgrounds the app, which
+            // drives a state-restoration snapshot while UIKit is still inside the
+            // notification-response transaction, and UIKit asserts.
+            await MainActor.run {
+                DispatchQueue.main.async { UIApplication.shared.open(url) }
+            }
             return
         }
         let eventID = info["event_id"] as? String
         let title = response.notification.request.content.title
         let body = response.notification.request.content.body
+        // Same deferral, and this is the path a plain tap takes. Assigning
+        // pendingEventID makes RootView present the detail sheet, and presenting
+        // from inside the response callback trips the same assertion.
         await MainActor.run {
-            self.pendingSummary = (title, body)
-            self.pendingEventID = eventID
+            DispatchQueue.main.async {
+                self.pendingSummary = (title, body)
+                self.pendingEventID = eventID
+            }
         }
     }
 }
