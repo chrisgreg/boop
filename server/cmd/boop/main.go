@@ -83,6 +83,9 @@ func run() error {
 	dispatcher.Start(ctx)
 
 	admin := auth.NewAdmin(cfg.AdminUser, cfg.AdminPassword)
+	if cfg.OIDC.Issuer != "" {
+		admin.EnableOIDC(cfg.OIDC, cfg.BaseURL)
+	}
 	if admin.Enabled() {
 		log.Info("auth.enabled", "user", cfg.AdminUser)
 	} else {

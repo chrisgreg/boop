@@ -267,6 +267,27 @@ claude mcp add --transport http boop https://boop.example.com/mcp --header "Auth
 
 Any client that supports Streamable HTTP with a custom header can connect the same way.
 
+## OpenID Connect
+
+Register a confidential web client with the exact callback URL
+`https://boop.example.org/api/v1/auth/oidc/callback`. Set these environment variables on the server:
+
+| Variable | Purpose |
+| --- | --- |
+| `BOOP_BASE_URL` | Public HTTPS origin, for example `https://boop.example.org` |
+| `BOOP_OIDC_ISSUER` | HTTPS issuer URL from the provider's discovery document |
+| `BOOP_OIDC_CLIENT_ID` | Client ID |
+| `BOOP_OIDC_CLIENT_SECRET` | Client secret supplied at runtime |
+| `BOOP_OIDC_REQUIRED_GROUP` | Optional exact entry in the ID token's `groups` array. Also requests the `groups` scope. |
+| `BOOP_OIDC_ONLY` | Set to `true` to disable password login and HTTP Basic even when credentials are configured. Defaults to `false`. |
+
+**All admitted users are administrators.** Restrict the client at your provider or set a required group before enabling it.
+The provider must support authorization code flow with S256 PKCE. Forward the original HTTPS scheme at your reverse proxy.
+Use the dashboard sign-in button to test access before removing password credentials. Without password credentials,
+configuring OIDC alone requires OIDC authentication. Boop issues its usual 30-day local session and checks membership at
+sign-in. Signing out ends the Boop session only. Restart Boop to revoke all sessions immediately.
+Publisher keys, device pairing and device credentials work as before.
+
 ## Configuration
 
 | Variable | Default | Notes |

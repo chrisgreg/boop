@@ -128,6 +128,8 @@ export interface Status {
 
 export interface AuthState {
   auth_required: boolean
+  oidc_enabled?: boolean
+  password_enabled?: boolean
   authenticated: boolean
 }
 

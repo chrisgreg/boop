@@ -711,6 +711,45 @@ func TestUnknownAPIRouteIsJSON404(t *testing.T) {
 	}
 }
 
+func TestOIDCAdminRoutes(t *testing.T) {
+	e := newEnv(t)
+	if r := e.do("GET", "/api/v1/auth/oidc/login", "", nil); r.status != 404 {
+		t.Fatal(r.status)
+	}
+	_, key := e.createProject("inbox")
+	a := auth.NewAdmin("admin", "test-password")
+	a.EnableOIDC(config.OIDC{Issuer: "https://issuer.example", Only: true}, "https://app.example")
+	e.server.Admin = a
+	handler := e.server.Handler()
+	for _, tc := range []struct {
+		method, path, body string
+		want               int
+	}{
+		{"GET", "/api/v1/status", "", 401},
+		{"GET", "/api/v1/auth/oidc/callback", "", 400},
+		{"POST", "/api/v1/auth/login", `{"username":"admin","password":"test-password"}`, 401},
+		{"GET", "/api/v1/auth/me", "", 200},
+		{"POST", "/api/v1/events", `{"title":"published"}`, 201},
+	} {
+		req := httptest.NewRequest(tc.method, tc.path, strings.NewReader(tc.body))
+		req.Header.Set("Content-Type", "application/json")
+		if tc.path == "/api/v1/events" {
+			req.Header.Set("Authorization", "Bearer "+key)
+		}
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, req)
+		if w.Code != tc.want {
+			t.Errorf("%s: got %d, want %d", tc.path, w.Code, tc.want)
+		}
+		if tc.path == "/api/v1/auth/me" {
+			var flags map[string]bool
+			if err := json.Unmarshal(w.Body.Bytes(), &flags); err != nil || !flags["oidc_enabled"] || flags["password_enabled"] || !flags["auth_required"] || flags["authenticated"] {
+				t.Errorf("login modes: %s", w.Body)
+			}
+		}
+	}
+}
+
 func TestAdminAuth(t *testing.T) {
 	e := newEnv(t)
 	e.server.Admin = auth.NewAdmin("chris", "correct horse battery")

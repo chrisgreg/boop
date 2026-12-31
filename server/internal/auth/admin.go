@@ -17,12 +17,13 @@ const SessionCookie = "boop_session"
 // SessionTTL is how long an admin login lasts.
 const SessionTTL = 30 * 24 * time.Hour
 
-// Admin guards the web UI and admin endpoints with a single username/password
-// from the environment. When Enabled is false everything is open (v1 default).
+// Admin guards the web UI and admin endpoints with a password, OIDC, or both.
+// With neither configured the dashboard is open (v1 default).
 type Admin struct {
 	username string
 	password string // stored hashed
 	enabled  bool
+	provider *providerLogin
 
 	mu       sync.Mutex
 	sessions map[string]time.Time // token hash -> expiry
@@ -43,9 +44,14 @@ func NewAdmin(username, password string) *Admin {
 // Enabled reports whether admin authentication is configured.
 func (a *Admin) Enabled() bool { return a != nil && a.enabled }
 
+// PasswordEnabled includes HTTP Basic as well as form login.
+func (a *Admin) PasswordEnabled() bool {
+	return a.Enabled() && a.username != "" && (a.provider == nil || !a.provider.cfg.Only)
+}
+
 // Check verifies a username/password pair in constant time.
 func (a *Admin) Check(username, password string) bool {
-	if !a.Enabled() {
+	if !a.PasswordEnabled() {
 		return false
 	}
 	u := subtle.ConstantTimeCompare(hashBytes(username), hashBytes(a.username)) == 1
@@ -58,11 +64,15 @@ func (a *Admin) Login(username, password string) (string, bool) {
 	if !a.Check(username, password) {
 		return "", false
 	}
+	return a.newSession(), true
+}
+
+func (a *Admin) newSession() string {
 	tok := NewSecret("boop_sess")
 	a.mu.Lock()
 	a.sessions[Hash(tok)] = a.now().Add(SessionTTL)
 	a.mu.Unlock()
-	return tok, true
+	return tok
 }
 
 // Logout revokes a session token.

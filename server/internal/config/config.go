@@ -3,6 +3,7 @@ package config
 
 import (
 	"fmt"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -22,12 +23,35 @@ type Config struct {
 	// Optional admin login for the web UI and admin API. Both must be set to enable it.
 	AdminUser     string
 	AdminPassword string
+	OIDC          OIDC
 
 	// MCPToken, when set, is a bearer token that grants read-only access to the
 	// MCP endpoint (/mcp). Device credentials and admin logins work there too.
 	MCPToken string
 
 	APNS APNS
+}
+
+// OIDC configures a confidential client for the admin dashboard.
+type OIDC struct {
+	Issuer, ClientID, ClientSecret, RequiredGroup string
+	Only                                          bool
+}
+
+func (c OIDC) validate(base string) error {
+	if c == (OIDC{}) {
+		return nil
+	}
+	if strings.TrimSpace(c.ClientID) == "" || strings.TrimSpace(c.ClientSecret) == "" {
+		return fmt.Errorf("OIDC requires BOOP_OIDC_CLIENT_ID and BOOP_OIDC_CLIENT_SECRET")
+	}
+	for name, raw := range map[string]string{"BOOP_OIDC_ISSUER": c.Issuer, "BOOP_BASE_URL": base} {
+		u, err := url.Parse(raw)
+		if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || (name == "BOOP_BASE_URL" && u.Path != "") {
+			return fmt.Errorf("OIDC requires an HTTPS issuer and an HTTPS origin for BOOP_BASE_URL (invalid %s)", name)
+		}
+	}
+	return nil
 }
 
 // APNS holds Apple Push Notification service credentials.
@@ -73,7 +97,13 @@ func Load() (Config, error) {
 		LogLevel:      env("BOOP_LOG_LEVEL", "info"),
 		AdminUser:     env("BOOP_ADMIN_USER", ""),
 		AdminPassword: env("BOOP_ADMIN_PASSWORD", ""),
-		MCPToken:      strings.TrimSpace(env("BOOP_MCP_TOKEN", "")),
+		OIDC: OIDC{
+			Issuer:        env("BOOP_OIDC_ISSUER", ""),
+			ClientID:      env("BOOP_OIDC_CLIENT_ID", ""),
+			ClientSecret:  env("BOOP_OIDC_CLIENT_SECRET", ""),
+			RequiredGroup: env("BOOP_OIDC_REQUIRED_GROUP", ""),
+		},
+		MCPToken: strings.TrimSpace(env("BOOP_MCP_TOKEN", "")),
 		APNS: APNS{
 			TeamID:         env("APNS_TEAM_ID", ""),
 			KeyID:          env("APNS_KEY_ID", ""),
@@ -99,6 +129,14 @@ func Load() (Config, error) {
 		c.RetentionDaysSet = true
 	}
 	c.BaseURL = strings.TrimRight(c.BaseURL, "/")
+	only, err := strconv.ParseBool(env("BOOP_OIDC_ONLY", "false"))
+	if err != nil {
+		return c, fmt.Errorf("BOOP_OIDC_ONLY must be a boolean")
+	}
+	c.OIDC.Only = only
+	if err := c.OIDC.validate(c.BaseURL); err != nil {
+		return c, err
+	}
 	if (c.AdminUser == "") != (c.AdminPassword == "") {
 		return c, fmt.Errorf("BOOP_ADMIN_USER and BOOP_ADMIN_PASSWORD must be set together")
 	}

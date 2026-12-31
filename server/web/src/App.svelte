@@ -17,6 +17,8 @@
   let apnsConfigured = $state<boolean | null>(null)
   let unreachable = $state(false)
   let authRequired = $state(false)
+  let oidc = $state(false)
+  let passwordEnabled = $state(true)
   let needsLogin = $state(false)
   setLoginHandler(() => (needsLogin = true))
 
@@ -24,6 +26,8 @@
     try {
       const me = await api.me()
       authRequired = me.auth_required
+      oidc = me.oidc_enabled ?? false
+      passwordEnabled = me.password_enabled ?? true
       if (me.auth_required && !me.authenticated) {
         needsLogin = true
         unreachable = false
@@ -83,7 +87,7 @@
   </header>
 
   {#if needsLogin}
-    <Login onsuccess={boot} />
+    <Login onsuccess={boot} {oidc} {passwordEnabled} />
   {:else if route.name === 'setup'}
     <Setup onfinished={() => (setupCompleted = true)} />
   {:else}

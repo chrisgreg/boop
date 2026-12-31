@@ -57,6 +57,10 @@ func (s *Server) Handler() http.Handler {
 
 	// Admin session.
 	mux.HandleFunc("GET /api/v1/auth/me", s.authMe)
+	if s.Admin.OIDCEnabled() {
+		mux.HandleFunc("GET /api/v1/auth/oidc/login", s.Admin.StartOIDC)
+		mux.HandleFunc("GET /api/v1/auth/oidc/callback", s.Admin.FinishOIDC)
+	}
 	mux.HandleFunc("POST /api/v1/auth/login", s.authLogin)
 	mux.HandleFunc("POST /api/v1/auth/logout", s.authLogout)
 
@@ -257,7 +261,8 @@ func (s *Server) adminAuth(next http.HandlerFunc) http.Handler {
 // ---- admin session ----
 
 func (s *Server) authMe(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]any{"auth_required": s.Admin.Enabled(), "authenticated": s.Admin.Authorized(r)})
+	writeJSON(w, http.StatusOK, map[string]any{"auth_required": s.Admin.Enabled(), "authenticated": s.Admin.Authorized(r),
+		"oidc_enabled": s.Admin.OIDCEnabled(), "password_enabled": s.Admin.PasswordEnabled()})
 }
 
 func (s *Server) authLogin(w http.ResponseWriter, r *http.Request) {

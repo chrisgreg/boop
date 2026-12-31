@@ -4,6 +4,9 @@ All notable changes to Boop are recorded here. The format follows [Keep a Change
 
 ## [Unreleased]
 
+### Added
+- Optional OpenID Connect admin sign-in with PKCE, group restriction and a password-free mode.
+
 ## [1.3.0] — 2026-08-30
 
 ### Added
